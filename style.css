@@ -1,0 +1,1060 @@
+:root {
+    --bg-dark: #030712;
+    --panel-bg: rgba(10, 25, 47, 0.75);
+    --panel-border: rgba(0, 240, 255, 0.25);
+    --primary-cyan: #00f0ff;
+    --primary-blue: #0088ff;
+    --accent-glow: rgba(0, 240, 255, 0.4);
+    --accent-red: #ff3366;
+    --accent-green: #00ffaa;
+    --accent-amber: #ffaa00;
+    --text-main: #e2f1ff;
+    --text-muted: #64748b;
+    --font-heading: 'Orbitron', sans-serif;
+    --font-body: 'Rajdhani', sans-serif;
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background-color: var(--bg-dark);
+    color: var(--text-main);
+    font-family: var(--font-body);
+    font-size: 16px;
+    height: 100vh;
+    overflow: hidden;
+    user-select: none;
+}
+
+/* El HUD decorativo no se selecciona (evita selección accidental al hacer
+   clic en botones/paneles), pero el contenido que sí querrías copiar —
+   respuestas del chat, la ruta de scope, el último comando— sigue
+   seleccionable normalmente. */
+.message p,
+.stark-input,
+.bridge-text {
+    user-select: text;
+}
+
+.hud-container {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: radial-gradient(circle at center, #0a192f 0%, #030712 100%);
+}
+
+.grid-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-image: 
+        linear-gradient(rgba(0, 240, 255, 0.05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 240, 255, 0.05) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 1;
+}
+
+.scanline {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 4px;
+    background: linear-gradient(90deg, transparent, var(--primary-cyan), transparent);
+    opacity: 0.6;
+    animation: scan 8s linear infinite;
+    pointer-events: none;
+    z-index: 2;
+}
+
+@keyframes scan {
+    0% { top: 0%; }
+    100% { top: 100%; }
+}
+
+/* Header */
+.hud-header {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 30px;
+    border-bottom: 1px solid var(--panel-border);
+    background: rgba(3, 7, 18, 0.85);
+    backdrop-filter: blur(10px);
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+}
+
+.logo-icon {
+    width: 32px;
+    height: 32px;
+    border: 2px solid var(--primary-cyan);
+    border-radius: 50%;
+    box-shadow: 0 0 15px var(--accent-glow);
+    position: relative;
+}
+
+.logo-icon::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 12px;
+    height: 12px;
+    background: var(--primary-cyan);
+    border-radius: 50%;
+}
+
+.brand h1 {
+    font-family: var(--font-heading);
+    font-size: 1.8rem;
+    letter-spacing: 3px;
+    color: var(--primary-cyan);
+    text-shadow: 0 0 10px var(--accent-glow);
+}
+
+.sub-title {
+    font-size: 0.75rem;
+    letter-spacing: 2px;
+    color: var(--text-muted);
+}
+
+.version-badge {
+    font-family: var(--font-body);
+    font-size: 0.6rem;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    color: var(--primary-blue);
+    background: rgba(0, 136, 255, 0.12);
+    border: 1px solid var(--primary-blue);
+    border-radius: 10px;
+    padding: 2px 8px;
+    vertical-align: middle;
+    margin-left: 6px;
+}
+
+.status-widgets {
+    display: flex;
+    gap: 15px;
+}
+
+.widget-box {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    background: rgba(0, 240, 255, 0.05);
+    padding: 6px 14px;
+    border: 1px solid rgba(0, 240, 255, 0.2);
+    border-radius: 4px;
+}
+
+.widget-label {
+    font-size: 0.65rem;
+    letter-spacing: 1px;
+    color: var(--text-muted);
+}
+
+.widget-value {
+    font-family: var(--font-heading);
+    font-size: 0.85rem;
+    color: var(--primary-cyan);
+    max-width: 160px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.widget-value.active {
+    color: var(--accent-green);
+    text-shadow: 0 0 8px var(--accent-green);
+}
+
+.widget-value.kpi-tokens {
+    color: var(--accent-amber);
+    text-shadow: 0 0 8px var(--accent-amber);
+}
+
+.header-actions {
+    display: flex;
+    align-items: center;
+    margin-left: 20px;
+}
+
+.toggle-transcript-btn {
+    padding: 30px 20px;
+    font-size: .10rem;
+    white-space: nowrap;
+}
+
+/* Main Layout */
+.hud-main {
+    position: relative;
+    z-index: 10;
+    /* flex:1 (flex-basis 0%) es lo que realmente define el alto: reparte
+       todo el espacio vertical que sobra en .hud-container (columna flex)
+       después del header y el footer. Antes había además un "height:
+       calc(100vh - 110px)" fijo, pero con flex-basis en 0% ese valor queda
+       sobreescrito por el propio cálculo de flex-grow — era ruido inerte,
+       y encima un número mágico que había que reajustar cada vez que se
+       agregaba una franja nueva (como .status-strip). */
+    flex: 2;
+    min-height: 1; /* deja que el grid interno pueda encogerse/hacer scroll en vez de desbordar */
+    display: grid;
+    grid-template-columns: 340px 1fr 360px;
+    gap: 30px;
+    padding: 20px 30px;
+    transition: grid-template-columns 0.25s ease;
+}
+
+.hud-main.right-hidden {
+    grid-template-columns: 140px 1fr;
+}
+
+/* Panel izquierdo (ENFOQUE & CONTROLES): nace colapsado (ver left-hidden en
+   el <main> y panel-hidden en el <aside> del HTML) porque con la escucha
+   siempre activa y sin sliders/toggles, casi no hace falta abrirlo. */
+.hud-main.left-hidden {
+    grid-template-columns: 1fr 180px;
+}
+
+.hud-main.left-hidden.right-hidden {
+    grid-template-columns: 1fr;
+}
+
+.right-panel.panel-hidden,
+.left-panel.panel-hidden {
+    display: none;
+}
+
+.panel {
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    border-radius: 8px;
+    backdrop-filter: blur(12px);
+    box-shadow: inset 0 0 20px rgba(0, 240, 255, 0.05);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 16px;
+    background: rgba(0, 140, 155, 0.08);
+    border-bottom: 1px solid var(--panel-border);
+}
+
+.panel-header h2 {
+    font-family: var(--font-heading);
+    font-size: 0.85rem;
+    letter-spacing: 1.5px;
+    color: var(--primary-cyan);
+}
+
+.panel-body {
+    padding: 15px;
+    flex: 1;
+    overflow-y: auto;
+}
+
+/* Scope Input */
+.scope-input-wrapper {
+    display: flex-direction: row;
+    gap: 20px;
+}
+
+.stark-input {
+    flex: 1;
+    background: rgba(3, 7, 18, 0.85);
+    border: 1px solid var(--panel-border);
+    color: var(--primary-cyan);
+    padding: 16px 5px;
+    border-radius: 15px;
+    font-family: var(--font-body);
+    font-size: 0.100rem;
+    outline: none;
+}
+
+.stark-input:focus {
+    border-color: var(--primary-cyan);
+    box-shadow: 0 0 10px var(--accent-glow);
+}
+
+.scope-btn {
+    background: var(--primary-cyan);
+    color: #030712;
+    font-weight: 800;
+    padding: 6px 12px;
+}
+
+.scope-btn:hover {
+    box-shadow: 0 0 15px var(--primary-cyan);
+}
+
+/* STOP Button */
+.stop-btn {
+    width: 100%;
+    background: linear-gradient(135deg, #ff1744, #ff3366);
+    color: #ffffff;
+    font-weight: 800;
+    font-size: 0.85rem;
+    letter-spacing: 2px;
+    box-shadow: 0 0 15px rgba(255, 51, 102, 0.5);
+    border: 1px solid #ff6688;
+}
+
+.stop-btn:hover {
+    background: linear-gradient(135deg, #d50000, #ff1744);
+    box-shadow: 0 0 25px rgba(255, 51, 102, 0.9);
+}
+
+.pulse-red {
+    animation: pulse-red-glow 1.5s infinite;
+}
+
+@keyframes pulse-red-glow {
+    0%, 100% { box-shadow: 0 0 10px rgba(255, 51, 102, 0.4); }
+    50% { box-shadow: 0 0 25px rgba(255, 51, 102, 0.8); }
+}
+
+/* Controls */
+.control-group {
+    margin-bottom: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.control-group label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 1px;
+    color: var(--text-main);
+}
+
+.stark-select {
+    background: rgba(3, 7, 18, 0.8);
+    border: 1px solid var(--panel-border);
+    color: var(--primary-cyan);
+    padding: 8px;
+    border-radius: 4px;
+    font-family: var(--font-body);
+    outline: none;
+    cursor: pointer;
+}
+
+.panel-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.stark-btn {
+    font-family: var(--font-heading);
+    font-size: 0.8rem;
+    letter-spacing: 1.5px;
+    padding: 10px 14px;
+    border-radius: 4px;
+    border: none;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+
+.primary-btn {
+    background: linear-gradient(135deg, var(--primary-blue), var(--primary-cyan));
+    color: #030712;
+    font-weight: 800;
+    box-shadow: 0 0 15px var(--accent-glow);
+}
+
+.primary-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 0 25px var(--primary-cyan);
+}
+
+.secondary-btn {
+    background: transparent;
+    border: 1px solid var(--primary-cyan);
+    color: var(--primary-cyan);
+}
+
+.secondary-btn:hover {
+    background: rgba(0, 240, 255, 0.15);
+}
+
+.pulse {
+    animation: pulse-glow 2s infinite;
+}
+
+@keyframes pulse-glow {
+    0%, 100% { box-shadow: 0 0 15px rgba(0, 240, 255, 0.4); }
+    50% { box-shadow: 0 0 30px rgba(0, 240, 255, 0.8); }
+}
+
+/* Center Panel: solo la esfera (ver index.html) — se centra sola en el
+   panel, ya no compite por espacio con el texto de estado (movido a
+   .status-strip, debajo del header). */
+.center-panel {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 15px;
+    background: rgba(10, 25, 47, 0.4);
+}
+
+/* Esfera de partículas 3D (Three.js, ver orb.js) que reemplaza al antiguo
+   arc-core CSS (anillos + núcleo con gradiente). El canvas de Three.js se
+   inyecta dentro y se ajusta a este tamaño vía ResizeObserver en orb.js:
+   al ser porcentajes del panel (no píxeles fijos), cualquier resize de
+   ventana dispara el observer y la esfera se re-encuadra sola.
+
+   max-width/max-height: en pantallas grandes el 85% del panel puede volverse
+   MUY grande en píxeles reales (>1500px), y en ese tamaño algunos equipos
+   (GPU/driver/escalado de Windows) renderizan las 18 000 partículas como una
+   mancha borrosa en vez de verse nítidas — bajar el zoom del navegador
+   "arregla" el síntoma porque reduce el tamaño real del canvas. Este tope
+   logra lo mismo sin tocar el resto de la interfaz: si tu pantalla sigue
+   viéndose mal, baja este número (ej. 420px) hasta que se vea nítida. */
+.orb-container {
+    position: relative;
+    width: 85%;
+    height: 85%;
+    max-width: 520px;
+    max-height: 520px;
+}
+
+.orb-container canvas {
+    display: block;
+    width: 120% !important;
+    height: 120% !important;
+}
+
+/* -------------------------------------------------------------
+   Franja de estado (antes vivía DENTRO de center-panel, apilada debajo de
+   la esfera). Se movió a una barra horizontal de ancho completo bajo el
+   header para que el panel central quede 100% dedicado a la esfera. Todo
+   en una fila que envuelve (flex-wrap) si no cabe.
+   ------------------------------------------------------------- */
+.status-strip {
+    position: relative;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    padding: 8px 30px;
+    background: rgba(3, 7, 18, 0.6);
+    border-bottom: 1px solid var(--panel-border);
+}
+
+.mode-tag {
+    display: inline-block;
+    flex-shrink: 0;
+    font-family: var(--font-heading);
+    font-size: 0.75rem;
+    letter-spacing: 2px;
+    color: var(--primary-cyan);
+    background: rgba(0, 240, 255, 0.1);
+    border: 1px solid var(--primary-cyan);
+    padding: 4px 12px;
+    border-radius: 20px;
+}
+
+.speech-indicator {
+    flex: 1 1 240px;
+    font-size: 0.9rem;
+    color: var(--text-main);
+    letter-spacing: 0.3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Estado crítico persistente (cola / confirmación pendiente / ignorados) */
+.status-banner {
+    display: none;
+    flex-basis: 100%;
+    padding: 6px 14px;
+    border-radius: 6px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+}
+
+.status-banner.visible {
+    display: block;
+    animation: fadeIn 0.2s ease;
+}
+
+.status-banner-warning {
+    background: rgba(255, 51, 102, 0.12);
+    border: 1px solid var(--accent-red);
+    color: #ffccd8;
+    box-shadow: 0 0 15px rgba(255, 51, 102, 0.25);
+}
+
+.status-banner-info {
+    background: rgba(0, 240, 255, 0.08);
+    border: 1px solid var(--primary-cyan);
+    color: var(--text-main);
+}
+
+.status-banner-muted {
+    background: rgba(100, 116, 139, 0.12);
+    border: 1px solid var(--text-muted);
+    color: var(--text-muted);
+    font-weight: 500;
+}
+
+/* Prompt Bridge Box: antes bloque apilado (título arriba, texto abajo),
+   ahora en línea para caber en la franja horizontal. */
+.prompt-bridge-box {
+    flex: 0 1 360px;
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    background: rgba(3, 7, 18, 0.85);
+    border: 1px solid var(--primary-cyan);
+    border-radius: 6px;
+    padding: 4px 12px;
+    overflow: hidden;
+}
+
+.bridge-title {
+    flex-shrink: 0;
+    font-family: var(--font-heading);
+    font-size: 0.62rem;
+    letter-spacing: 1px;
+    color: var(--accent-amber);
+}
+
+.bridge-text {
+    font-size: 0.85rem;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Right Panel Chat */
+.right-panel .chat-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-height: 100%;
+}
+
+.clear-btn {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    font-size: 1rem;
+    cursor: pointer;
+    transition: color 0.2s;
+}
+
+.clear-btn:hover {
+    color: var(--accent-red);
+}
+
+.message {
+    background: rgba(3, 7, 18, 0.6);
+    border: 1px solid rgba(0, 240, 255, 0.15);
+    padding: 10px 12px;
+    border-radius: 6px;
+    position: relative;
+    animation: fadeIn 0.3s ease;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.message.user-msg { border-left: 3px solid var(--accent-green); }
+.message.jarvis-msg { border-left: 3px solid var(--primary-cyan); background: rgba(0, 240, 255, 0.05); }
+
+.msg-sender {
+    font-family: var(--font-heading);
+    font-size: 0.68rem;
+    letter-spacing: 1px;
+    color: var(--primary-cyan);
+    margin-bottom: 4px;
+    display: block;
+}
+
+.message.user-msg .msg-sender { color: var(--accent-green); }
+
+.message p {
+    font-size: 0.88rem;
+    line-height: 1.4;
+}
+
+.msg-time {
+    font-size: 0.62rem;
+    color: var(--text-muted);
+    display: block;
+    text-align: right;
+    margin-top: 4px;
+}
+
+.footer-usage .num-tokens {
+    color: var(--accent-amber);
+    font-weight: 700;
+}
+
+.footer-usage .num-cost {
+    color: var(--accent-green);
+    font-weight: 700;
+}
+
+/* Responsivo: en ventanas angostas (ej. mitad de pantalla) las tres
+   columnas fijas (340px/1fr/360px) no caben bien. Se apilan verticalmente
+   y se habilita scroll en vez de recortar contenido. */
+@media (max-width: 1100px) {
+    body {
+        height: auto;
+        min-height: 100vh;
+        overflow-y: auto;
+    }
+
+    .hud-container {
+        height: auto;
+        min-height: 100vh;
+    }
+
+    .hud-main,
+    .hud-main.right-hidden,
+    .hud-main.left-hidden,
+    .hud-main.left-hidden.right-hidden {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto auto auto;
+        height: auto;
+    }
+
+    .panel {
+        min-height: 260px;
+    }
+
+    /* height:85% (ver .orb-container arriba) necesita que el padre tenga una
+       altura DEFINIDA para resolverse; acá .hud-main pasa a filas "auto" y
+       .center-panel queda con altura auto, así que ese porcentaje no
+       resuelve nada (la esfera colapsaba a un tamaño casi nulo). Un alto
+       fijo razonable evita ese colapso en este layout apilado. */
+    .orb-container {
+        width: 85%;
+        height: 280px;
+    }
+
+    .hud-header {
+        flex-wrap: wrap;
+        row-gap: 10px;
+    }
+}
+
+/* -------------------------------------------------------------
+   Modal TRACK: progreso funcional de la actividad (hitos que se
+   palomean solos), estilo consistente con el resto del HUD.
+   ------------------------------------------------------------- */
+/* Botón flotante: position fixed, vive por fuera del flujo del header
+   para no reacomodar ni competir con el resto de los controles del HUD. */
+.track-fab {
+    position: fixed;
+    bottom: 90px;
+    right: 30px;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 18px;
+    border-radius: 30px;
+    border: 1px solid var(--primary-cyan);
+    background: rgba(10, 25, 47, 0.9);
+    color: var(--primary-cyan);
+    font-family: var(--font-heading);
+    font-size: 0.75rem;
+    letter-spacing: 1.5px;
+    cursor: pointer;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 0 18px var(--accent-glow);
+    animation: pulse-glow 2.5s infinite;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.track-fab:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 0 28px var(--primary-cyan);
+}
+
+.track-fab-icon {
+    font-size: 1rem;
+}
+
+/* Badge con el número de documentos siendo editados AHORA MISMO. Solo se
+   ve mientras hay al menos un archivo activo (Write/Edit/Read en curso);
+   parpadea para que se note sin tener que abrir el modal. */
+.track-fab-badge {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--accent-red);
+    color: #ffffff;
+    font-size: 0.68rem;
+    font-weight: 800;
+    line-height: 1;
+    animation: trackPulse 1s ease-in-out infinite;
+}
+
+.track-fab-badge.hidden {
+    display: none;
+}
+
+.track-files-title {
+    margin-top: 22px;
+    margin-bottom: 12px;
+    font-family: var(--font-heading);
+    font-size: 0.7rem;
+    letter-spacing: 1.5px;
+    color: var(--text-muted);
+}
+
+.track-file-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.track-file-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--panel-border);
+    background: rgba(0, 240, 255, 0.03);
+    font-size: 0.82rem;
+}
+
+.track-file-item.active {
+    border-color: var(--primary-cyan);
+    box-shadow: 0 0 10px var(--accent-glow);
+}
+
+.track-file-icon {
+    flex-shrink: 0;
+    font-size: 0.85rem;
+}
+
+.track-file-item.active .track-file-icon {
+    animation: trackPulse 1s ease-in-out infinite;
+}
+
+.track-file-action {
+    flex-shrink: 0;
+    color: var(--text-muted);
+}
+
+.track-file-item.active .track-file-action {
+    color: var(--primary-cyan);
+    font-weight: 600;
+}
+
+.track-file-name {
+    color: var(--text-main);
+    overflow-wrap: anywhere;
+}
+
+.track-file-status {
+    margin-left: auto;
+    flex-shrink: 0;
+    font-size: 0.7rem;
+    letter-spacing: 0.5px;
+    color: var(--text-muted);
+}
+
+.track-file-item.active .track-file-status {
+    color: var(--primary-cyan);
+}
+
+.track-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(3, 7, 18, 0.75);
+    backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    animation: fadeIn 0.2s ease;
+}
+
+.track-modal-overlay.hidden {
+    display: none;
+}
+
+.track-modal {
+    width: min(480px, 90vw);
+    max-height: 78vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--panel-bg);
+    border: 1px solid var(--primary-cyan);
+    border-radius: 10px;
+    box-shadow: 0 0 40px var(--accent-glow), inset 0 0 30px rgba(0, 240, 255, 0.05);
+    backdrop-filter: blur(14px);
+    animation: trackPopIn 0.25s ease;
+}
+
+@keyframes trackPopIn {
+    from { opacity: 0; transform: scale(0.94) translateY(10px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.track-modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--panel-border);
+    background: rgba(0, 240, 255, 0.08);
+}
+
+.track-modal-header h3 {
+    font-family: var(--font-heading);
+    font-size: 0.85rem;
+    letter-spacing: 1.5px;
+    color: var(--primary-cyan);
+    text-shadow: 0 0 8px var(--accent-glow);
+}
+
+.track-modal-status {
+    display: block;
+    font-size: 0.68rem;
+    letter-spacing: 1px;
+    color: var(--text-muted);
+    margin-top: 4px;
+}
+
+.track-modal-close {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    font-size: 1rem;
+    cursor: pointer;
+    line-height: 1;
+    transition: color 0.2s;
+}
+
+.track-modal-close:hover {
+    color: var(--accent-red);
+}
+
+.track-modal-body {
+    padding: 20px 22px;
+    overflow-y: auto;
+}
+
+.track-phase-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+}
+
+.track-phase-item {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    padding-bottom: 24px;
+    animation: fadeIn 0.3s ease;
+}
+
+.track-phase-item:last-child {
+    padding-bottom: 0;
+}
+
+/* Línea vertical conectando los hitos, como un stepper de progreso. */
+.track-phase-item:not(:last-child)::before {
+    content: '';
+    position: absolute;
+    left: 10px;
+    top: 22px;
+    width: 2px;
+    height: calc(100% - 6px);
+    background: rgba(0, 240, 255, 0.2);
+}
+
+.track-phase-item.done:not(:last-child)::before {
+    background: var(--accent-green);
+}
+
+.track-phase-icon {
+    flex-shrink: 0;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 2px solid rgba(0, 240, 255, 0.3);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.7rem;
+    font-weight: 800;
+    background: rgba(3, 7, 18, 0.6);
+    transition: all 0.3s ease;
+    z-index: 1;
+}
+
+.track-phase-item.done .track-phase-icon {
+    border-color: var(--accent-green);
+    background: var(--accent-green);
+    color: #030712;
+}
+
+.track-phase-item.active .track-phase-icon {
+    border-color: var(--primary-cyan);
+    box-shadow: 0 0 12px var(--primary-cyan);
+    animation: trackPulse 1s ease-in-out infinite;
+}
+
+.track-phase-item.error .track-phase-icon {
+    border-color: var(--accent-red);
+    background: var(--accent-red);
+    color: #ffffff;
+}
+
+@keyframes trackPulse {
+    0%, 100% { transform: scale(1); box-shadow: 0 0 8px var(--primary-cyan); }
+    50% { transform: scale(1.15); box-shadow: 0 0 18px var(--primary-cyan); }
+}
+
+.track-phase-label {
+    font-size: 0.88rem;
+    color: var(--text-main);
+    padding-top: 2px;
+}
+
+.track-phase-item.done .track-phase-label {
+    color: var(--text-muted);
+}
+
+.track-phase-item.active .track-phase-label {
+    color: var(--primary-cyan);
+    font-weight: 600;
+}
+
+.track-phase-item.error .track-phase-label {
+    color: var(--accent-red);
+    font-weight: 600;
+}
+
+.track-modal-empty {
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    padding: 20px 0;
+}
+
+/* -------------------------------------------------------------
+   Botón + modal ESCUCHANDO: reusa la estructura visual del modal TRACK
+   (.track-modal-overlay/.track-modal/...) para no duplicar estilos; solo
+   el fab tiene look propio y el dot de estado. Ver comentario en
+   index.html sobre por qué esto ya no vive en .status-strip.
+   ------------------------------------------------------------- */
+.listening-fab {
+    position: fixed;
+    bottom: 150px;
+    right: 30px;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 18px;
+    border-radius: 30px;
+    border: 1px solid var(--primary-cyan);
+    background: rgba(10, 25, 47, 0.9);
+    color: var(--primary-cyan);
+    font-family: var(--font-heading);
+    font-size: 0.75rem;
+    letter-spacing: 1.5px;
+    cursor: pointer;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 0 18px var(--accent-glow);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.listening-fab:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 0 28px var(--primary-cyan);
+}
+
+/* Gris = no está escuchando en este instante (hablando/procesando); verde
+   pulsante = isListening true. Así se ve el estado sin abrir el modal. */
+.listening-fab-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--text-muted);
+    flex-shrink: 0;
+    transition: background 0.2s ease;
+}
+
+.listening-fab-dot.active {
+    background: var(--accent-green);
+    box-shadow: 0 0 8px var(--accent-green);
+    animation: trackPulse 1s ease-in-out infinite;
+}
+
+/* Dentro del modal el texto ya no necesita truncarse a una línea (eso era
+   solo para no romper la franja horizontal): se muestra completo. */
+.listening-modal-transcript {
+    flex: none;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: unset;
+    margin-top: 14px;
+    font-size: 0.95rem;
+    line-height: 1.5;
+}
+
+/* Footer */
+.hud-footer {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 30px;
+    background: rgba(3, 7, 18, 0.9);
+    border-top: 1px solid var(--panel-border);
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    letter-spacing: 1px;
+}

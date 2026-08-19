@@ -1,0 +1,9 @@
+# Seguridad y Privacidad
+.env
+*.key
+*.pem
+__pycache__/
+*.log
+
+# Datos locales de uso (tokens/costo acumulados de Jarvis)
+usage_stats.json

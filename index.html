@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>J.A.R.V.I.S. - Agente mediador entre el BA & el Agente local</title>
+    <!-- Token de sesión inyectado por server.py al servir esta página (ver
+         _serve_index en server.py). Se manda en cada llamada a /api/* como
+         header X-Jarvis-Token: sin él, el backend rechaza la petición aunque
+         venga del mismo origen. Esto cierra el hueco de que un formulario
+         oculto en OTRA página (CSRF) o un script inyectado adivinen la URL
+         y disparen acciones sin haber cargado esta página primero. -->
+    <meta name="jarvis-token" content="__JARVIS_TOKEN__">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800;900&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="hud-container">
+        <!-- Grid Background overlay -->
+        <div class="grid-overlay"></div>
+        <div class="scanline"></div>
+
+        <!-- Top Header HUD -->
+        <header class="hud-header">
+            <div class="brand">
+                <div class="logo-icon"></div>
+                <div>
+                    <h1>J.A.R.V.I.S. <span class="version-badge" id="version-badge">v5.1.1</span></h1>
+                    <span class="sub-title">AGENTE MEDIADOR DE VOZ INTERACTIVO DINAMICO</span>
+                </div>
+            </div>
+            <div class="status-widgets">
+                <div class="widget-box">
+                    <span class="widget-label">RUTA DE ENFOQUE ACTIVA</span>
+                    <span class="widget-value active" id="scope-display">Proyectos</span>
+                </div>
+                <div class="widget-box">
+                    <span class="widget-label">CLAUDE CODE</span>
+                    <span class="widget-value active" id="stt-status">STANDBY</span>
+                </div>
+                <div class="widget-box">
+                    <span class="widget-label">TOKENS ACUM.</span>
+                    <span class="widget-value kpi-tokens" id="header-tokens-kpi">0</span>
+                </div>
+                <div class="widget-box">
+                    <span class="widget-label">RELOJ STARK</span>
+                    <span class="widget-value" id="clock-display">00:00:00</span>
+                </div>
+            </div>
+            <div class="header-actions">
+                <!-- Colapsado por defecto (panel-hidden en left-panel + left-hidden
+                     en hud-main, ver abajo): el panel de controles ya casi no se
+                     toca en el uso normal (escucha siempre activa, sin sliders),
+                     así que arranca oculto para dejarle todo el ancho a la esfera. -->
+                <button id="btn-toggle-controls" class="stark-btn secondary-btn toggle-transcript-btn" title="Mostrar/Ocultar controles">
+                    <span class="btn-icon">🎯</span> <span id="toggle-controls-text">MOSTRAR CONTROLES</span>
+                </button>
+                <button id="btn-toggle-transcript" class="stark-btn secondary-btn toggle-transcript-btn" title="Mostrar/Ocultar transcripción">
+                    <span class="btn-icon">💬</span> <span id="toggle-transcript-text">OCULTAR TRANSCRIPCIÓN</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Franja de estado: antes vivía DEBAJO de la esfera (dentro de
+             center-panel); se movió acá para que el panel central quede
+             100% dedicado a la esfera y aproveche mejor el espacio. -->
+        <div class="status-strip">
+            <div class="status-banner" id="status-banner"></div>
+            <div class="prompt-bridge-box" id="prompt-bridge-box">
+                <span class="bridge-title">ÚLTIMO COMANDO Y RUTA ENFOCADA:</span>
+                <p class="bridge-text" id="bridge-text">Esperando instrucción de voz...</p>
+            </div>
+        </div>
+
+        <!-- Botón flotante TRACK: vive por fuera del header (position: fixed),
+             así no reacomoda ni compite con el layout del HUD. Abre el modal
+             de progreso de la actividad. -->
+        <button id="btn-track" class="track-fab" title="Ver progreso de la actividad en curso">
+            <span class="track-fab-icon">📡</span>
+            <span class="track-fab-label">TRACK</span>
+            <span class="track-fab-badge hidden" id="track-fab-badge">0</span>
+        </button>
+
+        <!-- Botón flotante ESCUCHANDO: el estado "MODO: ESCUCHANDO" y la
+             transcripción en vivo del micrófono vivían en .status-strip;
+             cada vez que llegaba texto nuevo esa franja crecía/envolvía
+             línea y empujaba .hud-main (con la esfera adentro) hacia abajo.
+             Ahora ese contenido vive oculto en un modal aparte (mismo
+             patrón que TRACK) que no compite con el layout del HUD. El
+             punto (dot) se pone verde y pulsa solo mientras isListening
+             es true (ver setOrbState en app.js). -->
+        <button id="btn-listening" class="listening-fab" title="Ver modo de escucha y transcripción en vivo">
+            <span class="listening-fab-dot" id="listening-fab-dot"></span>
+            <span class="track-fab-icon">🎙️</span>
+            <span class="track-fab-label">ESCUCHANDO</span>
+        </button>
+
+        <!-- Modal ESCUCHANDO: mismo estilo que el modal TRACK. Contiene los
+             MISMOS elementos #current-state-tag y #speech-indicator que
+             antes vivían en .status-strip (app.js sigue actualizándolos
+             igual, sin cambios de lógica) — solo que ahora, al estar dentro
+             de un modal oculto por defecto, actualizarlos no reacomoda el
+             resto de la interfaz. -->
+        <div class="track-modal-overlay hidden" id="listening-modal-overlay">
+            <div class="track-modal">
+                <div class="track-modal-header">
+                    <div>
+                        <h3>MODO ESCUCHANDO</h3>
+                        <span class="track-modal-status">Estado y transcripción en vivo del micrófono</span>
+                    </div>
+                    <button id="btn-listening-close" class="track-modal-close" title="Cerrar">✕</button>
+                </div>
+                <div class="track-modal-body">
+                    <div class="mode-tag" id="current-state-tag">MODO: BÚSQUEDA ENFOCADA</div>
+                    <div class="speech-indicator listening-modal-transcript" id="speech-indicator">Dí: "Rafael, busca el archivo X" o "Enfócate en C:/..."</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal TRACK: progreso funcional de la actividad en curso (o de
+             la última ejecutada), con hitos que se palomean solos, más el
+             detalle de qué documento concreto se está editando ahora mismo. -->
+        <div class="track-modal-overlay hidden" id="track-modal-overlay">
+            <div class="track-modal">
+                <div class="track-modal-header">
+                    <div>
+                        <h3>PROGRESO DE LA ACTIVIDAD</h3>
+                        <span class="track-modal-status" id="track-modal-status">Sin actividad</span>
+                    </div>
+                    <button id="btn-track-close" class="track-modal-close" title="Cerrar">✕</button>
+                </div>
+                <div class="track-modal-body">
+                    <ul class="track-phase-list" id="track-modal-list"></ul>
+
+                    <h4 class="track-files-title">DOCUMENTOS TOCADOS</h4>
+                    <ul class="track-file-list" id="track-file-list"></ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Display HUD -->
+        <main class="hud-main left-hidden" id="hud-main">
+            <!-- Left Panel: Voice Controls & Settings. Colapsado por defecto
+                 (panel-hidden): la escucha ahora es siempre activa (protegida
+                 por la palabra "Rafael", sin botón manual ni toggles de
+                 configuración que no cambian nada en el uso real), así que
+                 este panel se abre solo cuando de verdad hace falta tocar el
+                 scope, la voz o el botón de mute. -->
+            <aside class="panel left-panel panel-hidden" id="left-panel">
+                <div class="panel-header">
+                    <h2><span class="icon">🎯</span> ENFOQUE & CONTROLES</h2>
+                </div>
+                <div class="panel-body">
+                    <!-- Orden pensado por frecuencia de uso real: 1) a dónde
+                         mira Claude (lo que más cambia), 2) el botón de
+                         emergencia (mute/cancelar), 3-4) preferencia de voz,
+                         que se configura una vez y ya. -->
+                    <div class="control-group">
+                        <label for="scope-input">DIRECTORIO DE ENFOQUE (SCOPE)</label>
+                        <div class="scope-input-wrapper">
+                            <input type="text" id="scope-input" class="stark-input" value="C:\Users\ebaeza\Documents\Proyectos">
+                            <button id="btn-update-scope" class="stark-btn scope-btn">APLICAR</button>
+                        </div>
+                    </div>
+
+                    <button id="btn-stop" class="stark-btn stop-btn pulse-red" style="margin-top: 10px;">
+                        <span class="btn-icon">⏹</span> DETENER HABLA / MUTE
+                    </button>
+
+                    <div class="control-group" style="margin-top: 12px;">
+                        <label for="voice-select">VOZ DE SALIDA (TTS)</label>
+                        <select id="voice-select" class="stark-select">
+                            <option value="">Cargando voces del sistema...</option>
+                        </select>
+                    </div>
+
+                    <div class="panel-actions">
+                        <button id="btn-test" class="stark-btn secondary-btn">
+                            <span class="btn-icon">🔊</span> PROBAR VOZ
+                        </button>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Center Panel: SOLO la esfera de partículas 3D (Three.js). El
+                 resto del status (modo, indicador, banner, último comando)
+                 se movió a la franja .status-strip bajo el header, para que
+                 este panel se aproveche 100% para la esfera. -->
+            <section class="panel center-panel">
+                <!-- Esfera reactiva (ver orb.js): reemplaza el antiguo arc-core
+                     CSS + canvas de barras 2D. Reacciona a la amplitud REAL del
+                     micrófono mientras escucha (ver JarvisOrb.attachAnalyser en
+                     app.js) y a los límites de palabra del TTS mientras habla
+                     (JarvisOrb.pulse en cada utterance.onboundary). -->
+                <div class="orb-container" id="orb-container"></div>
+            </section>
+
+            <!-- Right Panel: Conversation Log & Command History -->
+            <aside class="panel right-panel" id="right-panel">
+                <div class="panel-header">
+                    <h2><span class="icon">💬</span> TRANSCRIPCIÓN & HERRAMIENTAS</h2>
+                    <button id="btn-clear" class="clear-btn" title="Limpiar historial">🗑</button>
+                </div>
+                <div class="panel-body chat-body" id="chat-history">
+                    <div class="message system-msg">
+                        <span class="msg-sender">SISTEMA</span>
+                        <p>J.A.R.V.I.S. con Motor de Búsqueda Enfocada Ultra Rápida.</p>
+                        <span class="msg-time">11:49 AM</span>
+                    </div>
+                </div>
+            </aside>
+        </main>
+
+        <!-- Bottom Footer Navigation -->
+        <footer class="hud-footer">
+            <div class="footer-info">
+                <span id="footer-scope-path">ENFOQUE ACTUAL: C:\Users\ebaeza\</span>
+            </div>
+            <div class="footer-usage" title="El % de uso de tu plan Team no es accesible vía API/CLI: revísalo en claude.ai > Configuración > Uso.">
+                <span id="footer-usage">TOKENS ACUM: 0 · COSTO ACUM: $0.0000 · (% de plan: ver claude.ai)</span>
+            </div>
+            <div class="footer-security">
+                <span>PROTOCOLO DE BÚSQUEDA ULTRA RÁPIDA - STARK HUD</span>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Three.js vendorizado localmente (no CDN): la CSP del servidor exige
+         script-src 'self', así que la librería vive en este mismo origen. -->
+    <script src="three.min.js"></script>
+    <script src="orb.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
